@@ -707,7 +707,7 @@
     (function initIntro() {
       const overlay = el("introOverlay"), video = el("introVideo");
       const skipBtn = el("introSkipBtn"), soundBtn = el("introSoundBtn");
-      if (!overlay || !video || sessionStorage.getItem("byeolbit_intro_seen")) return;
+      if (!overlay || !video) return;
       overlay.classList.remove("hidden");
       function closeIntro() {
         sessionStorage.setItem("byeolbit_intro_seen", "1");
