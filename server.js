@@ -425,7 +425,7 @@ app.post("/api/saju/followup", async (req, res) => {
       systemInstruction: "당신은 사주 상담가 '별빛운세정원'입니다. 아래 사주 정보를 바탕으로 추가 질문에 4~6문장으로 명쾌하게 답해주세요.",
       prompt: `[사주 요약]\n${contextSummary}\n\n[질문]\n${question}`, schema: null, maxTokens: 1024,
     });
-    res.json({ answer: aiRes.text });
+    res.json({ answer: String(aiRes.text || "").replace(/\*\*/g, "") });
   } catch { res.status(500).json({ error: "잠시 후 다시 눌러주세요." }); }
 });
 
