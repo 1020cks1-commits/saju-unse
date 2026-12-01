@@ -1079,39 +1079,151 @@
       } catch (e) { alert(e.message); }
     }));
       let savedAdminPin = "";
-    async function loadAdminDashboard() {
+  async function loadAdminDashboard() {
       const res = await safeJson(await fetch("/api/admin/dashboard", { headers: { "x-admin-pin": savedAdminPin } }));
       if (res.error) throw new Error(res.error);
+
+      const allPayments = res.payments || [];
+      const paidPayments = allPayments.filter((p) => p.status === "paid");
+      const totalRevenue = paidPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+      const todayStr = new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
+      const todayRevenue = paidPayments
+        .filter((p) => new Date(p.created_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" }) === todayStr)
+        .reduce((s, p) => s + Number(p.amount || 0), 0);
       const totalCredits = res.users.reduce((s, u) => s + Number(u.credits || 0), 0);
+
       el("adminKpis").innerHTML = [
         ["누적 방문자", `${Number(res.visits).toLocaleString()}명`],
         ["총 가입 회원", `${res.users.length}명`],
         ["누적 사주 건수", `${res.history.length}건`],
         ["회원 보유 이용권", `${totalCredits}회`],
+        ["오늘 매출", `${todayRevenue.toLocaleString()}원`],
+        ["총 누적 매출", `${totalRevenue.toLocaleString()}원`],
       ].map(([k, v]) => `<div class="kpi-box"><div style="font-size:0.75rem;color:var(--text-muted);">${k}</div><div class="kpi-num">${v}</div></div>`).join("");
 
-      el("adminUsersList").innerHTML = res.users.map((u) => `
-        <div class="history-item" style="padding:10px 14px;">
-          <div><strong>${escapeHtml(u.nickname)}</strong> <span style="font-size:0.75rem;color:var(--text-muted);">(#${u.id} · ${new Date(u.created_at).toLocaleDateString("ko-KR")})</span></div>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span style="color:#fde68a;font-weight:700;margin-right:4px;">${u.credits}회</span>
-            <button type="button" class="adm-btn adm-give" data-id="${u.id}" data-d="1">+1</button>
-            <button type="button" class="adm-btn adm-give" data-id="${u.id}" data-d="5">+5</button>
-            <button type="button" class="adm-btn adm-give" data-id="${u.id}" data-d="10">+10</button>
-            <button type="button" class="adm-btn adm-give" data-id="${u.id}" data-d="-1" style="color:#fda4af;">-1</button>
-          </div>
-        </div>`).join("");
+      const spentByUser = {};
+      paidPayments.forEach((p) => {
+        spentByUser[p.user_id] = (spentByUser[p.user_id] || 0) + Number(p.amount || 0);
+      });
 
-      el("adminUsersList").querySelectorAll(".adm-give").forEach((b) => b.addEventListener("click", async () => {
-        await fetch(`/api/admin/users/${b.dataset.id}/credits`, { method: "POST", headers: { "Content-Type": "application/json", "x-admin-pin": savedAdminPin }, body: JSON.stringify({ delta: Number(b.dataset.d) }) });
-        loadAdminDashboard(); loadMe();
-      }));
+      const usersBox = el("adminUsersList");
+      if (!el("adminUserSearch")) {
+        usersBox.insertAdjacentHTML("beforebegin", `
+          <div style="margin-bottom:10px;">
+            <input type="text" id="adminUserSearch" placeholder="🔍 닉네임 또는 회원번호(#) 검색..." style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(15,23,42,0.55);color:#fff;font-size:0.86rem;outline:none;" />
+          </div>
+        `);
+        el("adminUserSearch").addEventListener("input", () => renderAdminUsers());
+      }
+
+      function renderAdminUsers() {
+        const q = (el("adminUserSearch")?.value || "").trim().toLowerCase();
+        const filtered = q
+          ? res.users.filter((u) => String(u.nickname || "").toLowerCase().includes(q) || String(u.id).includes(q.replace("#", "")))
+          : res.users;
+
+        usersBox.innerHTML = filtered.length ? filtered.map((u) => {
+          const userSpent = spentByUser[u.id] || 0;
+          return `
+            <div class="history-item" style="padding:10px 14px;gap:10px;">
+              <div class="adm-user-open" data-id="${u.id}" style="cursor:pointer;flex:1;">
+                <strong style="text-decoration:underline;text-underline-offset:3px;color:#fef3c7;">${escapeHtml(u.nickname)}</strong>
+                <span style="font-size:0.75rem;color:var(--text-muted);">(#${u.id} · ${new Date(u.created_at).toLocaleDateString("ko-KR")})</span>
+                <span style="margin-left:6px;font-size:0.74rem;padding:2px 7px;border-radius:999px;background:rgba(253,230,138,0.14);color:#fde68a;">결제 ${userSpent.toLocaleString()}원 · 상세 ›</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="color:#fde68a;font-weight:700;margin-right:4px;">${u.credits}회</span>
+                <button type="button" class="adm-btn adm-give" data-id="${u.id}" data-d="1">+1</button>
+                <button type="button" class="adm-btn adm-give" data-id="${u.id}" data-d="5">+5</button>
+                <button type="button" class="adm-btn adm-give" data-id="${u.id}" data-d="10">+10</button>
+                <button type="button" class="adm-btn adm-give" data-id="${u.id}" data-d="-1" style="color:#fda4af;">-1</button>
+              </div>
+            </div>`;
+        }).join("") : `<div style="padding:14px;color:var(--text-muted);font-size:0.85rem;">검색된 회원이 없습니다.</div>`;
+
+        usersBox.querySelectorAll(".adm-user-open").forEach((row) => row.addEventListener("click", () => openAdminUserDetail(row.dataset.id)));
+        usersBox.querySelectorAll(".adm-give").forEach((b) => b.addEventListener("click", async () => {
+          await fetch(`/api/admin/users/${b.dataset.id}/credits`, { method: "POST", headers: { "Content-Type": "application/json", "x-admin-pin": savedAdminPin }, body: JSON.stringify({ delta: Number(b.dataset.d) }) });
+          loadAdminDashboard(); loadMe();
+        }));
+      }
+
+      renderAdminUsers();
 
       el("adminHistoryList").innerHTML = res.history.map((h) => `
         <div class="history-item" style="padding:10px 14px;font-size:0.84rem;">
           <span><strong>${escapeHtml(h.subject_name)}</strong> (${escapeHtml(h.birth_summary)})</span>
           <span style="color:var(--text-muted);">${new Date(h.created_at).toLocaleString("ko-KR")}</span>
         </div>`).join("");
+    }
+
+    async function openAdminUserDetail(userId) {
+      let modal = el("adminUserModal");
+      if (!modal) {
+        document.body.insertAdjacentHTML("beforeend", `
+          <div id="adminUserModal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,0.78);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;">
+            <div style="width:100%;max-width:640px;max-height:85vh;overflow-y:auto;background:rgba(15,23,42,0.96);border:1px solid rgba(253,230,138,0.28);border-radius:18px;padding:22px;color:#f8fafc;box-shadow:0 20px 50px rgba(0,0,0,0.55);">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:10px;">
+                <h3 id="admModalTitle" style="margin:0;font-size:1.08rem;color:#fef3c7;">회원 상세 정보</h3>
+                <button type="button" id="admModalClose" class="adm-btn" style="padding:5px 11px;">✕ 닫기</button>
+              </div>
+              <div id="admModalBody" style="font-size:0.86rem;line-height:1.6;"></div>
+            </div>
+          </div>
+        `);
+        modal = el("adminUserModal");
+        el("admModalClose").addEventListener("click", () => { modal.style.display = "none"; });
+        modal.addEventListener("click", (e) => { if (e.target === modal) modal.style.display = "none"; });
+      }
+      el("admModalTitle").textContent = "회원 상세 정보 불러오는 중...";
+      el("admModalBody").innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-muted);">잠시만 기다려주세요...</div>`;
+      modal.style.display = "flex";
+
+      try {
+        const d = await safeJson(await fetch(`/api/admin/users/${userId}/detail`, { headers: { "x-admin-pin": savedAdminPin } }));
+        if (d.error) throw new Error(d.error);
+        const { user, payments, history } = d;
+        const paidTotal = payments.filter((p) => p.status === "paid").reduce((s, p) => s + Number(p.amount || 0), 0);
+
+        el("admModalTitle").textContent = `👤 ${user.nickname} (#${user.id}) 상세 내역`;
+        el("admModalBody").innerHTML = `
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px;background:rgba(255,255,255,0.04);padding:12px;border-radius:12px;">
+            <div><span style="color:var(--text-muted);">카카오 ID:</span><br><strong>${escapeHtml(user.kakao_id)}</strong></div>
+            <div><span style="color:var(--text-muted);">가입 일시:</span><br><strong>${new Date(user.created_at).toLocaleString("ko-KR")}</strong></div>
+            <div><span style="color:var(--text-muted);">현재 보유 이용권:</span><br><strong style="color:#fde68a;">${user.credits}회</strong></div>
+            <div><span style="color:var(--text-muted);">총 누적 결제액:</span><br><strong style="color:#86efac;">${paidTotal.toLocaleString()}원 (${payments.length}건)</strong></div>
+          </div>
+
+          <h4 style="margin:0 0 8px;color:#fde68a;font-size:0.94rem;">💳 결제 내역 (${payments.length}건)</h4>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:18px;">
+            ${payments.length ? payments.map((p) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(255,255,255,0.04);border-radius:10px;">
+                <div>
+                  <strong>${escapeHtml(p.product_name || "이용권")}</strong>
+                  <span style="color:var(--text-muted);font-size:0.78rem;"> · ${escapeHtml(p.method || "")} (${p.status === "paid" ? "결제완료" : escapeHtml(p.status || "")})</span>
+                  <div style="font-size:0.75rem;color:var(--text-muted);">${new Date(p.created_at).toLocaleString("ko-KR")}</div>
+                </div>
+                <strong style="color:#86efac;">${Number(p.amount || 0).toLocaleString()}원 (+${p.credits_added || 0}회)</strong>
+              </div>
+            `).join("") : `<div style="padding:10px;color:var(--text-muted);background:rgba(255,255,255,0.03);border-radius:10px;">아직 결제 내역이 없습니다.</div>`}
+          </div>
+
+          <h4 style="margin:0 0 8px;color:#fde68a;font-size:0.94rem;">🔮 사주·궁합 조회 내역 (${history.length}건)</h4>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            ${history.length ? history.map((h) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;background:rgba(255,255,255,0.04);border-radius:10px;">
+                <div>
+                  <strong>${escapeHtml(h.subject_name)}</strong>
+                  <span style="color:var(--text-muted);font-size:0.78rem;"> (${escapeHtml(h.birth_summary)})</span>
+                </div>
+                <span style="color:var(--text-muted);font-size:0.76rem;white-space:nowrap;">${new Date(h.created_at).toLocaleString("ko-KR")}</span>
+              </div>
+            `).join("") : `<div style="padding:10px;color:var(--text-muted);background:rgba(255,255,255,0.03);border-radius:10px;">아직 조회한 사주 내역이 없습니다.</div>`}
+          </div>
+        `;
+      } catch (e) {
+        el("admModalBody").innerHTML = `<div style="color:#fda4af;">불러오기 실패: ${escapeHtml(e.message)}</div>`;
+      }
     }
     el("openAdminBtn").addEventListener("click", async () => {
       const pin = prompt("⚙️ 관리자 PIN 번호를 입력하세요:");
