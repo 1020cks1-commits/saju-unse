@@ -482,8 +482,10 @@ app.post("/api/admin/users/:id/credits", async (req, res) => {
   const { data: u } = await supabase.from("users").select("credits").eq("id", userId).single();
   if (!u) return res.status(404).json({ error: "회원을 찾을 수 없습니다." });
   const nextCredits = Math.max(0, Number(u.credits || 0) + delta);
-  await supabase.from("users").update({ credits: nextCredits }).eq("id", userId);
+ await supabase.from("users").update({ credits: nextCredits }).eq("id", userId);
   res.json({ credits: nextCredits });
+});
+
 function maskNickname(name) {
   const s = String(name || "별빛회원").trim();
   if (s.length <= 1) return s + "*";
@@ -529,10 +531,7 @@ app.post("/api/reviews", async (req, res) => {
   if (error) return res.status(500).json({ error: "후기 저장에 실패했습니다." });
   res.json({ review: { ...data, nickname: maskNickname(data.nickname) } });
 });
-      });
 
-      loadReviewsBoard();
-    })();
 app.listen(PORT, "0.0.0.0", () => console.log(`✨ 별빛운세정원 서버 실행: http://0.0.0.0:${PORT}`));
 app.post("/api/charge/test", async (req, res) => {
   const user = await getAuthUser(req);
