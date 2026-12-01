@@ -101,7 +101,7 @@ app.get("/auth/kakao/callback", async (req, res) => {
     if (selectErr) return sendLoginErrorPage(res, "DB 조회 실패", JSON.stringify(selectErr));
 
     if (!existingUser) {
-      const { data: created, error: insertErr } = await supabase.from("users").insert({ kakao_id: kakaoId, nickname, credits: 1 }).select("id, kakao_id, nickname, credits").single();
+      const { data: created, error: insertErr } = await supabase.from("users").insert({ kakao_id: kakaoId, nickname, credits: 0 }).select("id, kakao_id, nickname, credits").single();
       if (insertErr) return sendLoginErrorPage(res, "DB 저장 실패", JSON.stringify(insertErr));
       existingUser = created;
     } else if (existingUser.nickname !== nickname) {
