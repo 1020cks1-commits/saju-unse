@@ -449,14 +449,32 @@ function checkAdmin(req, res) {
 app.get("/api/admin/dashboard", async (req, res) => {
   if (!checkAdmin(req, res)) return;
   if (!supabase) return res.status(500).json({ error: "DB 미연결" });
-  const [{ data: users }, { data: history }, { data: stats }] = await Promise.all([
-    supabase.from("users").select("id, kakao_id, nickname, credits, created_at").order("created_at", { ascending: false }).limit(100),
+  const [{ data: users }, { data: history }, { data: stats }, { data: payments }] = await Promise.all([
+    supabase.from("users").select("id, kakao_id, nickname, credits, created_at").order("created_at", { ascending: false }).limit(300),
     supabase.from("saju_history").select("id, user_id, mode, subject_name, birth_summary, created_at").order("created_at", { ascending: false }).limit(50),
     supabase.from("site_stats").select("count").eq("id", "visits").maybeSingle(),
+    supabase.from("payments").select("id, user_id, amount, credits_added, product_name, method, status, created_at").order("created_at", { ascending: false }).limit(300),
   ]);
-  res.json({ visits: stats?.count || fallbackVisits, users: users || [], history: history || [] });
+  res.json({
+    visits: stats?.count || fallbackVisits,
+    users: users || [],
+    history: history || [],
+    payments: payments || [],
+  });
 });
 
+app.get("/api/admin/users/:id/detail", async (req, res) => {
+  if (!checkAdmin(req, res)) return;
+  if (!supabase) return res.status(500).json({ error: "DB 미연결" });
+  const userId = Number(req.params.id);
+  const [{ data: user }, { data: payments }, { data: history }] = await Promise.all([
+    supabase.from("users").select("id, kakao_id, nickname, credits, created_at").eq("id", userId).maybeSingle(),
+    supabase.from("payments").select("id, order_id, amount, credits_added, product_name, method, status, created_at").eq("user_id", userId).order("created_at", { ascending: false }),
+    supabase.from("saju_history").select("id, mode, subject_name, birth_summary, created_at").eq("user_id", userId).order("created_at", { ascending: false }),
+  ]);
+  if (!user) return res.status(404).json({ error: "회원을 찾을 수 없습니다." });
+  res.json({ user, payments: payments || [], history: history || [] });
+});
 app.post("/api/admin/users/:id/credits", async (req, res) => {
   if (!checkAdmin(req, res)) return;
   const userId = Number(req.params.id);
