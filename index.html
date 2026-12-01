@@ -1255,6 +1255,107 @@ function openPolicy(type) {
       el("policyModalBody").textContent = item.body;
       el("policyModal").classList.remove("hidden");
     }
+    (function initReviewsBoard() {
+      const inputSec = el("inputSection");
+      if (!inputSec || el("reviewsBoardCard")) return;
+      const cs = getComputedStyle(inputSec);
+      if (cs.display === "flex" && cs.flexDirection === "row") {
+        inputSec.style.flexDirection = "column";
+        inputSec.style.alignItems = "center";
+      }
+      inputSec.insertAdjacentHTML("beforeend", `
+        <article id="reviewsBoardCard" class="glass-card" style="width:100%;max-width:640px;margin:22px auto 0;padding:22px 20px;box-sizing:border-box;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0;font-size:1.05rem;color:#fef3c7;">💬 실시간 이용자 후기</h3>
+              <div id="reviewsSummary" style="font-size:0.8rem;color:var(--text-muted);margin-top:3px;">실제 이용자분들이 직접 작성한 후기입니다</div>
+            </div>
+            <button type="button" id="toggleReviewFormBtn" class="adm-btn" style="padding:7px 13px;font-size:0.82rem;">✍️ 후기 남기기</button>
+          </div>
+
+          <form id="reviewWriteForm" style="display:none;margin-bottom:16px;padding:14px;border-radius:14px;background:rgba(15,23,42,0.55);border:1px solid rgba(253,230,138,0.2);">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <select id="reviewRating" style="padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(15,23,42,0.85);color:#fde68a;font-size:0.84rem;">
+                <option value="5">★★★★★ (5점)</option>
+                <option value="4">★★★★☆ (4점)</option>
+                <option value="3">★★★☆☆ (3점)</option>
+                <option value="2">★★☆☆☆ (2점)</option>
+                <option value="1">★☆☆☆☆ (1점)</option>
+              </select>
+              <select id="reviewProduct" style="flex:1;min-width:140px;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(15,23,42,0.85);color:#f8fafc;font-size:0.84rem;">
+                <option value="정통 종합사주">정통 종합사주</option>
+                <option value="10년 대운">10년 대운</option>
+                <option value="2인 정밀 궁합">2인 정밀 궁합</option>
+                <option value="2027 신년운세">2027 신년운세</option>
+                <option value="오늘의 운세">오늘의 운세</option>
+              </select>
+            </div>
+            <textarea id="reviewContent" rows="2" maxlength="200" placeholder="사주 풀이를 보신 솔직한 후기를 남겨주세요 (5자 이상)" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(15,23,42,0.85);color:#fff;font-size:0.86rem;resize:vertical;"></textarea>
+            <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+              <button type="submit" id="reviewSubmitBtn" class="adm-btn" style="padding:8px 16px;background:rgba(253,230,138,0.18);border-color:rgba(253,230,138,0.45);color:#fef3c7;font-weight:700;">후기 등록하기</button>
+            </div>
+          </form>
+
+          <div id="reviewsListBox" style="display:flex;flex-direction:column;gap:10px;max-height:360px;overflow-y:auto;"></div>
+        </article>
+      `);
+
+      async function loadReviewsBoard() {
+        try {
+          const d = await safeJson(await fetch("/api/reviews"));
+          const list = d.reviews || [];
+          el("reviewsSummary").innerHTML = list.length
+            ? `<span style="color:#fde68a;font-weight:700;">★ ${d.avgRating}</span> · 총 ${d.totalCount}개의 진짜 후기`
+            : "첫 번째 후기의 주인공이 되어보세요!";
+          el("reviewsListBox").innerHTML = list.length ? list.map((r) => `
+            <div style="padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span style="color:#fde68a;font-size:0.82rem;letter-spacing:1px;">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</span>
+                  <strong style="font-size:0.86rem;color:#fef3c7;">${escapeHtml(r.nickname)}</strong>
+                  <span style="font-size:0.72rem;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,0.08);color:var(--text-muted);">${escapeHtml(r.product_name)}</span>
+                </div>
+                <span style="font-size:0.74rem;color:var(--text-muted);">${new Date(r.created_at).toLocaleDateString("ko-KR")}</span>
+              </div>
+              <div style="font-size:0.86rem;line-height:1.55;color:#e2e8f0;white-space:pre-line;">${escapeHtml(r.content)}</div>
+            </div>
+          `).join("") : `<div style="padding:18px;text-align:center;color:var(--text-muted);font-size:0.85rem;">아직 등록된 후기가 없습니다. 사주 이용 후 첫 후기를 남겨주세요!</div>`;
+        } catch {}
+      }
+
+      el("toggleReviewFormBtn").addEventListener("click", () => {
+        const f = el("reviewWriteForm");
+        f.style.display = f.style.display === "none" ? "block" : "none";
+      });
+
+      el("reviewWriteForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = el("reviewSubmitBtn");
+        btn.disabled = true;
+        try {
+          const res = await safeJson(await fetch("/api/reviews", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              rating: Number(el("reviewRating").value),
+              product_name: el("reviewProduct").value,
+              content: el("reviewContent").value,
+            }),
+          }));
+          if (res.error) throw new Error(res.error);
+          el("reviewContent").value = "";
+          el("reviewWriteForm").style.display = "none";
+          alert("소중한 후기가 등록되었습니다! 감사합니다 😊");
+          loadReviewsBoard();
+        } catch (err) {
+          alert(err.message || "후기 등록에 실패했습니다.");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      loadReviewsBoard();
+    })();
   </script>
 </body>
 </html>
