@@ -491,19 +491,32 @@ app.post("/api/report/unlock", async (req, res) => {
   if (error) return res.status(500).json({ error: "이용권 차감 처리 실패" });
   res.json({ ok: true, credits: nextCredits });
 });
-app.post("/api/report/download", express.urlencoded({ extended: true, limit: "2mb" }), (req, res) => {
+const reportDownloads = new Map();
+
+app.post("/api/report/prepare", (req, res) => {
   try {
-    const data = JSON.parse(req.body?.payload || "{}");
+    const data = req.body || {};
     const name = String(data.name || "귀하").replace(/[\\/:*?"<>|]/g, "");
     const title = escHtmlServer(data.title || "정통 사주 리포트");
     const sections = Array.isArray(data.sections) ? data.sections : [];
     const bodyHtml = sections.map((sec) => `<h3>${escHtmlServer(sec.heading)}</h3><p>${escHtmlServer(sec.text)}</p>`).join("");
-    const fileName = encodeURIComponent(`별빛운세정원_${name}_사주리포트.html`);
     const doc = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;max-width:780px;margin:24px auto;padding:20px;line-height:1.8;color:#111;background:#fff;}h1{font-size:20px;border-bottom:2px solid #b45309;padding-bottom:10px;}h3{margin-top:24px;color:#92400e;border-bottom:1px solid #e5e7eb;padding-bottom:4px;}p{white-space:pre-line;font-size:14.5px;}.print-btn{padding:10px 16px;background:#1e293b;color:#fde68a;border:none;border-radius:8px;cursor:pointer;margin-bottom:16px;font-weight:700;}@media print{.print-btn{display:none;}}</style></head><body><button class="print-btn" onclick="window.print()">🖨️ PDF로 저장 / 인쇄하기</button><h1>✨ 별빛운세정원 — ${title}</h1>${bodyHtml}</body></html>`;
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${fileName}`);
-    res.send(doc);
-  } catch { res.status(400).send("리포트 생성 오류"); }
+    const id = crypto.randomUUID();
+    reportDownloads.set(id, { doc, name, createdAt: Date.now() });
+    for (const [k, v] of reportDownloads) {
+      if (Date.now() - v.createdAt > 10 * 60 * 1000) reportDownloads.delete(k);
+    }
+    res.json({ downloadUrl: `/api/report/download/${id}` });
+  } catch { res.status(400).json({ error: "리포트 생성 오류" }); }
+});
+
+app.get("/api/report/download/:id", (req, res) => {
+  const item = reportDownloads.get(req.params.id);
+  if (!item) return res.status(404).send("다운로드 링크가 만료되었습니다. 다시 저장하기를 눌러주세요.");
+  const encoded = encodeURIComponent(`별빛운세정원_${item.name}_사주리포트.html`);
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="saju_report.html"; filename*=UTF-8''${encoded}`);
+  res.send(item.doc);
 });
 function checkAdmin(req, res) {
   const pin = req.headers["x-admin-pin"] || req.query.pin || req.body?.adminPin;
