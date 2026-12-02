@@ -737,10 +737,28 @@
     loadMe();
 
     function renderAuthArea() {
-      if (!state.user) {
-        el("authArea").innerHTML = `<a href="/auth/kakao" class="kakao-login-btn">💬 카카오로 3초 시작</a>`;
+   if (!state.user) {
+        el("authArea").innerHTML = `
+          <a href="/auth/kakao" class="kakao-login-btn">💬 카카오로 3초 시작</a>
+          <button type="button" id="testLoginBtn" class="mini-nav-btn">🔑 심사용 로그인</button>`;
+        el("testLoginBtn").addEventListener("click", async () => {
+          const id = prompt("🔑 PG 심사용 테스트 아이디를 입력하세요:");
+          if (!id) return;
+          const pw = prompt("🔑 비밀번호를 입력하세요:");
+          if (!pw) return;
+          try {
+            const res = await safeJson(await fetch("/auth/test-login", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id, pw }),
+            }));
+            if (res.error) throw new Error(res.error);
+            await loadMe();
+            alert("✅ 심사용 테스트 계정으로 로그인되었습니다!");
+          } catch (e) { alert(e.message || "로그인 실패"); }
+        });
         return;
-      }
+      }  
     el("authArea").innerHTML = `
       <span class="user-chip">👤 ${escapeHtml(state.user.nickname)}님 · <span class="credit-tag">이용권 ${state.user.credits}회</span></span>
       <button type="button" id="topChargeBtn" class="charge-top-btn">💎 충전</button>
