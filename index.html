@@ -261,7 +261,7 @@
     .policy-modal-box { width: 100%; max-width: 640px; max-height: 82vh; display: flex; flex-direction: column; padding: 24px; border-radius: 24px; background: rgba(15,18,34,0.94); border: 1px solid rgba(251,191,36,0.4); box-shadow: 0 24px 60px rgba(0,0,0,0.8); }
     .policy-modal-body { overflow-y: auto; font-size: 0.86rem; line-height: 1.75; color: var(--text-secondary); white-space: pre-line; padding-right: 6px; margin: 14px 0; }
   </style>
- 
+ <script src="https://cdn.portone.io/v2/browser-sdk.js"></script>
 </head>
 <body data-element="수">
   <canvas id="petalCanvas"></canvas>
@@ -505,7 +505,7 @@
             </button>
           </div>
           <p style="margin-top:18px;font-size:0.8rem;color:var(--text-muted);text-align:center;">
-            ※ 카드·카카오페이·토스페이 정식 결제(PG) 오픈 준비 중입니다. (관리자 테스트 PIN 입력 시 즉시 충전 테스트 가능)
+          ※ 신용카드(이지페이) · 카카오페이 · 토스페이 안전 결제를 지원합니다. 
           </p>
           <div style="margin-top:20px;padding:16px;border-radius:16px;background:rgba(15,23,42,.55);border:1px solid rgba(255,255,255,.12);font-size:0.8rem;line-height:1.65;color:var(--text-secondary);">
             <strong style="display:block;color:#fde68a;margin-bottom:6px;">📌 이용권 유효기간 및 환불·청약철회 규정</strong>
@@ -1234,16 +1234,108 @@
     }
     el("mainChargeBtn").addEventListener("click", openCharge);
     el("chargeBackBtn").addEventListener("click", goHome);
-    document.querySelectorAll(".charge-card").forEach((c) => c.addEventListener("click", async () => {
-      const amt = Number(c.dataset.amount), price = Number(c.dataset.price).toLocaleString("ko-KR");
-      const pin = prompt(`💎 ${amt}이용권 (${price}원)\n\n현재 정식 카드결제(PG) 오픈 준비 중입니다.\n관리자 테스트 충전을 원하시면 테스트 PIN을 입력하세요.`);
-      if (!pin) return;
-      try {
-        const res = await safeJson(await fetch("/api/charge/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: amt, adminPin: pin }) }));
-        if (!res.credits && res.credits !== 0) throw new Error(res.error);
-        alert(`✅ ${amt}이용권 충전 완료! (보유: ${res.credits}회)`);
-        await loadMe(); openCharge();
-      } catch (e) { alert(e.message); }
+const PORTONE_STORE_ID = "store-b777c761-c4b8-490b-ac53-80efd21f491a";
+    const PORTONE_CHANNELS = {
+      tosspay: { key: "channel-key-dc1f5e7d-5cbb-4307-8c00-1eddc67d0f3b", payMethod: "EASY_PAY", label: "토스페이" },
+      kakaopay: { key: "channel-key-9cd5c0c6-e7db-41bd-bd61-a7d84250ba33", payMethod: "EASY_PAY", label: "카카오페이" },
+      kicc: { key: "channel-key-e83fa8e7-98f6-486b-8a7b-a38a4d2c45d3", payMethod: "CARD", label: "신용카드(이지페이)" },
+    };
+
+    async function verifyPortOnePayment(paymentId, amt) {
+      const res = await safeJson(await fetch("/api/payment/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentId, amount: amt }),
+      }));
+      if (res.error) throw new Error(res.error);
+      alert(`✅ ${amt}이용권 결제 완료! (현재 보유: ${res.credits}회)`);
+      await loadMe();
+      openCharge();
+    }
+
+    (function checkRedirectPayment() {
+      const sp = new URLSearchParams(location.search);
+      const pid = sp.get("paymentId");
+      const code = sp.get("code");
+      const amt = Number(localStorage.getItem("pending_pay_amount") || sp.get("credits") || 0);
+      if (pid) {
+        history.replaceState(null, "", location.pathname);
+        localStorage.removeItem("pending_pay_amount");
+        if (code) { alert("결제가 취소되었거나 완료되지 않았습니다."); return; }
+        if (amt) verifyPortOnePayment(pid, amt).catch((e) => alert(e.message));
+      }
+    })();
+
+    function openPayMethodModal(amt, priceNum) {
+      let pm = el("payMethodModal");
+      if (!pm) {
+        document.body.insertAdjacentHTML("beforeend", `
+          <div id="payMethodModal" style="display:none;position:fixed;inset:0;z-index:10002;background:rgba(2,6,23,0.78);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;">
+            <div style="width:100%;max-width:400px;background:rgba(15,23,42,0.97);border:1px solid rgba(253,230,138,0.35);border-radius:20px;padding:22px;color:#f8fafc;box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h3 id="pmTitle" style="margin:0;font-size:1.05rem;color:#fef3c7;">결제 수단 선택</h3>
+                <button type="button" id="pmClose" class="adm-btn" style="padding:5px 10px;">✕</button>
+              </div>
+              <p id="pmDesc" style="font-size:0.86rem;color:var(--text-muted);margin:0 0 14px;"></p>
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <button type="button" class="pm-pick adm-btn" data-pg="tosspay" style="padding:13px;font-size:0.94rem;font-weight:700;background:#0064FF;border-color:#3b82f6;color:#fff;border-radius:12px;">🔵 토스페이로 결제하기</button>
+                <button type="button" class="pm-pick adm-btn" data-pg="kakaopay" style="padding:13px;font-size:0.94rem;font-weight:700;background:#FEE500;border-color:#fde047;color:#191919;border-radius:12px;">🟡 카카오페이로 결제하기</button>
+                <button type="button" class="pm-pick adm-btn" data-pg="kicc" style="padding:13px;font-size:0.94rem;font-weight:700;background:rgba(255,255,255,0.12);border-color:rgba(255,255,255,0.28);color:#fff;border-radius:12px;">💳 신용카드(이지페이)로 결제하기</button>
+              </div>
+            </div>
+          </div>
+        `);
+        pm = el("payMethodModal");
+        el("pmClose").addEventListener("click", () => { pm.style.display = "none"; });
+        pm.addEventListener("click", (e) => { if (e.target === pm) pm.style.display = "none"; });
+      }
+      el("pmTitle").textContent = `💎 ${amt}이용권 결제 (${priceNum.toLocaleString("ko-KR")}원)`;
+      el("pmDesc").textContent = "원하시는 결제 수단을 선택하시면 결제창이 열립니다.";
+      pm.style.display = "flex";
+
+      pm.querySelectorAll(".pm-pick").forEach((b) => {
+        b.onclick = async () => {
+          pm.style.display = "none";
+          const ch = PORTONE_CHANNELS[b.dataset.pg];
+          if (!window.PortOne) { alert("결제 모듈을 불러오는 중입니다. 잠시 후 다시 눌러주세요."); return; }
+          const paymentId = `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          localStorage.setItem("pending_pay_amount", String(amt));
+          try {
+            const response = await PortOne.requestPayment({
+              storeId: PORTONE_STORE_ID,
+              channelKey: ch.key,
+              paymentId,
+              orderName: `별빛운세정원 ${amt}이용권`,
+              totalAmount: priceNum,
+              currency: "CURRENCY_KRW",
+              payMethod: ch.payMethod,
+              customer: { fullName: state.user?.nickname || "별빛회원" },
+              redirectUrl: `${window.location.origin}/?credits=${amt}`,
+            });
+            if (response && response.code != null) {
+              localStorage.removeItem("pending_pay_amount");
+              alert(response.message || "결제가 취소되었습니다.");
+              return;
+            }
+            if (response && response.paymentId) {
+              localStorage.removeItem("pending_pay_amount");
+              await verifyPortOnePayment(response.paymentId, amt);
+            }
+          } catch (e) {
+            localStorage.removeItem("pending_pay_amount");
+            alert(e.message || "결제창 호출 중 오류가 발생했습니다.");
+          }
+        };
+      });
+    }
+
+    document.querySelectorAll(".charge-card").forEach((c) => c.addEventListener("click", () => {
+      if (!el("refundAgreeCheck")?.checked) {
+        alert("📌 아래 '이용권 유효기간 및 환불 규정을 확인하였으며 결제에 동의합니다'에 체크해 주세요.");
+        return;
+      }
+      const amt = Number(c.dataset.amount), priceNum = Number(c.dataset.price);
+      openPayMethodModal(amt, priceNum);
     }));
       let savedAdminPin = "";
   async function loadAdminDashboard() {
