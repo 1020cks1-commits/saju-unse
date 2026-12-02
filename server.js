@@ -481,7 +481,16 @@ app.get("/api/saju/status/:jobId", async (req, res) => {
 function escHtmlServer(s) {
   return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-
+app.post("/api/report/unlock", async (req, res) => {
+  const user = await getAuthUser(req);
+  if (!user) return res.status(401).json({ error: "카카오 로그인 후 이용 가능합니다." });
+  if (!supabase) return res.status(500).json({ error: "DB 미연결" });
+  if (Number(user.credits || 0) < 1) return res.status(402).json({ error: "PDF 소장에는 이용권 1매가 필요합니다." });
+  const nextCredits = Number(user.credits) - 1;
+  const { error } = await supabase.from("users").update({ credits: nextCredits }).eq("id", user.id);
+  if (error) return res.status(500).json({ error: "이용권 차감 처리 실패" });
+  res.json({ ok: true, credits: nextCredits });
+});
 app.post("/api/report/download", express.urlencoded({ extended: true, limit: "2mb" }), (req, res) => {
   try {
     const data = JSON.parse(req.body?.payload || "{}");
