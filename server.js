@@ -1,3 +1,4 @@
+import PDFDocument from "pdfkit";
 import "dotenv/config";
 import crypto from "crypto";
 import express from "express";
@@ -493,30 +494,100 @@ app.post("/api/report/unlock", async (req, res) => {
 });
 const reportDownloads = new Map();
 
-app.post("/api/report/prepare", (req, res) => {
+async function ensureKoreanFonts() {
+  const fs = await import("node:fs/promises");
+  const regPath = "/tmp/NanumGothic-Regular.ttf";
+  const boldPath = "/tmp/NanumGothic-Bold.ttf";
+  const fetchIfMissing = async (filePath, url) => {
+    try {
+      const st = await fs.stat(filePath);
+      if (st.size > 100000) return;
+    } catch {}
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("폰트 다운로드 실패");
+    const buf = Buffer.from(await r.arrayBuffer());
+    await fs.writeFile(filePath, buf);
+  };
+  await Promise.all([
+    fetchIfMissing(regPath, "https://github.com/google/fonts/raw/main/ofl/nanumgothic/NanumGothic-Regular.ttf"),
+    fetchIfMissing(boldPath, "https://github.com/google/fonts/raw/main/ofl/nanumgothic/NanumGothic-Bold.ttf"),
+  ]);
+  return { regPath, boldPath };
+}
+
+function cleanPdfText(s) {
+  return String(s || "").replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
+}
+
+async function buildSajuPdfBuffer({ title, sections }) {
+  const { regPath, boldPath } = await ensureKoreanFonts();
+  return await new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: "A4", margin: 48, bufferPages: true });
+    const chunks = [];
+    doc.on("data", (c) => chunks.push(c));
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+
+    doc.registerFont("KR", regPath);
+    doc.registerFont("KR-Bold", boldPath);
+
+    doc.font("KR-Bold").fontSize(11).fillColor("#b45309").text("별빛운세정원 (星光庭園) · 정통 명리 리포트");
+    doc.moveDown(0.3);
+    doc.font("KR-Bold").fontSize(18).fillColor("#111827").text(cleanPdfText(title || "정통 사주 리포트"), { lineGap: 4 });
+    doc.moveDown(0.4);
+    doc.moveTo(48, doc.y).lineTo(doc.page.width - 48, doc.y).strokeColor("#d97706").lineWidth(1.2).stroke();
+    doc.moveDown(1);
+
+    for (const sec of sections) {
+      const bodyText = cleanPdfText(sec?.text);
+      if (!bodyText) continue;
+      if (doc.y > doc.page.height - 130) doc.addPage();
+      doc.font("KR-Bold").fontSize(13).fillColor("#92400e").text(cleanPdfText(sec?.heading), { lineGap: 3 });
+      doc.moveDown(0.3);
+      doc.font("KR").fontSize(10.5).fillColor("#1f2937").text(bodyText, { lineGap: 5 });
+      doc.moveDown(1.1);
+    }
+
+    const range = doc.bufferedPageRange();
+    for (let i = 0; i < range.count; i++) {
+      doc.switchToPage(i);
+      doc.font("KR").fontSize(9).fillColor("#6b7280").text(
+        `- ${i + 1} / ${range.count} -`,
+        48,
+        doc.page.height - 34,
+        { width: doc.page.width - 96, align: "center", lineBreak: false }
+      );
+    }
+    doc.end();
+  });
+}
+
+app.post("/api/report/prepare", async (req, res) => {
   try {
     const data = req.body || {};
     const name = String(data.name || "귀하").replace(/[\\/:*?"<>|]/g, "");
-    const title = escHtmlServer(data.title || "정통 사주 리포트");
+    const title = String(data.title || "정통 사주 리포트");
     const sections = Array.isArray(data.sections) ? data.sections : [];
-    const bodyHtml = sections.map((sec) => `<h3>${escHtmlServer(sec.heading)}</h3><p>${escHtmlServer(sec.text)}</p>`).join("");
-    const doc = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;max-width:780px;margin:24px auto;padding:20px;line-height:1.8;color:#111;background:#fff;}h1{font-size:20px;border-bottom:2px solid #b45309;padding-bottom:10px;}h3{margin-top:24px;color:#92400e;border-bottom:1px solid #e5e7eb;padding-bottom:4px;}p{white-space:pre-line;font-size:14.5px;}.print-btn{padding:10px 16px;background:#1e293b;color:#fde68a;border:none;border-radius:8px;cursor:pointer;margin-bottom:16px;font-weight:700;}@media print{.print-btn{display:none;}}</style></head><body><button class="print-btn" onclick="window.print()">🖨️ PDF로 저장 / 인쇄하기</button><h1>✨ 별빛운세정원 — ${title}</h1>${bodyHtml}</body></html>`;
+    const pdfBuffer = await buildSajuPdfBuffer({ title, sections });
     const id = crypto.randomUUID();
-    reportDownloads.set(id, { doc, name, createdAt: Date.now() });
+    reportDownloads.set(id, { pdfBuffer, name, createdAt: Date.now() });
     for (const [k, v] of reportDownloads) {
       if (Date.now() - v.createdAt > 10 * 60 * 1000) reportDownloads.delete(k);
     }
     res.json({ downloadUrl: `/api/report/download/${id}` });
-  } catch { res.status(400).json({ error: "리포트 생성 오류" }); }
+  } catch (e) {
+    console.error("PDF error:", e);
+    res.status(500).json({ error: "PDF 리포트 생성 중 오류가 발생했습니다." });
+  }
 });
 
 app.get("/api/report/download/:id", (req, res) => {
   const item = reportDownloads.get(req.params.id);
   if (!item) return res.status(404).send("다운로드 링크가 만료되었습니다. 다시 저장하기를 눌러주세요.");
-  const encoded = encodeURIComponent(`별빛운세정원_${item.name}_사주리포트.html`);
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Content-Disposition", `attachment; filename="saju_report.html"; filename*=UTF-8''${encoded}`);
-  res.send(item.doc);
+  const encoded = encodeURIComponent(`별빛운세정원_${item.name}_사주리포트.pdf`);
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="saju_report.pdf"; filename*=UTF-8''${encoded}`);
+  res.send(item.pdfBuffer);
 });
 function checkAdmin(req, res) {
   const pin = req.headers["x-admin-pin"] || req.query.pin || req.body?.adminPin;
