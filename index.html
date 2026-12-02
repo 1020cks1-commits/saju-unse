@@ -1123,37 +1123,75 @@
       const link = document.createElement("a"); link.download = `별빛운세정원_${meta.name}_사주카드.png`; link.href = canvas.toDataURL("image/png"); link.click();
     });
 
-  el("pdfBtn").addEventListener("click", () => {
-      const isInApp = /KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line/i.test(navigator.userAgent);
-      if (!isInApp) { window.print(); return; }
-      if (!state.lastResult) return;
-      const { meta, reading } = state.lastResult;
-      const payload = {
-        name: meta?.name || "귀하",
-        title: `${meta?.name || "귀하"}님의 ${reading?.personaTitle || "사주 리포트"}`,
-        sections: [
-          { heading: "총평 요약", text: reading?.executiveSummary || "" },
-          { heading: "인생 총운 및 원국 심층 분석", text: reading?.overviewDeep || "" },
-          { heading: "재물·투자운", text: reading?.wealthDeep || "" },
-          { heading: "연애·인연운", text: reading?.loveDeep || "" },
-          { heading: "커리어·이직운", text: reading?.careerDeep || "" },
-          { heading: "핵심 해답 및 월별·개운 가이드", text: reading?.answerDeep || "" },
-        ].filter((s) => s.text),
-      };
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = "/api/report/download";
-      form.style.display = "none";
-      const input = document.createElement("input");
-      input.type = "hidden";
-      input.name = "payload";
-      input.value = JSON.stringify(payload);
-      form.appendChild(input);
-      document.body.appendChild(form);
-      form.submit();
-      form.remove();
-      alert("📄 카카오톡/인스타 내에서는 인쇄창이 차단되어 소장용 리포트 파일로 저장됩니다!\n(PDF로 인쇄 저장하려면 우측 메뉴 ⋮ → '다른 브라우저로 열기'를 눌러주세요.)");
-    });
+ (function setupPdfBtn() {
+      const btn = el("pdfBtn");
+      if (!btn) return;
+      if (btn.parentElement) btn.parentElement.style.flexWrap = "wrap";
+      btn.innerHTML = "📄 정통 사주 PDF 리포트 소장하기 (이용권 1매)";
+      btn.style.cssText = "order:-1;flex:1 1 100%;width:100%;padding:13px 18px;border-radius:14px;background:linear-gradient(135deg,#fde68a,#f59e0b);color:#1e1b4b;font-weight:800;font-size:0.96rem;border:1px solid #fef3c7;box-shadow:0 6px 22px rgba(245,158,11,0.35);cursor:pointer;text-align:center;";
+
+      if (el("resultSection")) {
+        new MutationObserver(() => {
+          if (!el("resultSection").classList.contains("hidden") && state.lastResult) {
+            btn.innerHTML = state.lastResult._pdfUnlocked
+              ? "✅ PDF 소장 해금 완료 (다시 저장하기)"
+              : "📄 정통 사주 PDF 리포트 소장하기 (이용권 1매)";
+          }
+        }).observe(el("resultSection"), { attributes: true, attributeFilter: ["class"] });
+      }
+
+      btn.addEventListener("click", async () => {
+        if (!state.lastResult) return;
+        if (!state.user) {
+          if (confirm("📄 PDF 리포트 소장은 카카오 로그인 후 이용하실 수 있습니다.\n카카오로 3초 로그인 하시겠습니까?")) window.location.href = "/auth/kakao";
+          return;
+        }
+        if (!state.lastResult._pdfUnlocked) {
+          if (Number(state.user.credits || 0) < 1) {
+            if (confirm("😢 PDF 리포트 소장에는 이용권 1매가 필요합니다.\n충전 창으로 이동하시겠습니까?")) openCharge();
+            return;
+          }
+          if (!confirm(`📄 [정통 사주 PDF 리포트 소장]\n이용권 1매가 차감됩니다. (현재 보유: ${state.user.credits}회)\n소장하시겠습니까?`)) return;
+          try {
+            const uRes = await safeJson(await fetch("/api/report/unlock", { method: "POST" }));
+            if (uRes.error) { alert(uRes.error); return; }
+            state.user.credits = uRes.credits;
+            state.lastResult._pdfUnlocked = true;
+            renderAuthArea();
+            btn.innerHTML = "✅ PDF 소장 해금 완료 (다시 저장하기)";
+          } catch { alert("이용권 처리 중 오류가 발생했습니다."); return; }
+        }
+
+        const isInApp = /KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line/i.test(navigator.userAgent);
+        if (!isInApp) { window.print(); return; }
+        const { meta, reading } = state.lastResult;
+        const payload = {
+          name: meta?.name || "귀하",
+          title: `${meta?.name || "귀하"}님의 ${reading?.personaTitle || "사주 리포트"}`,
+          sections: [
+            { heading: "총평 요약", text: reading?.executiveSummary || "" },
+            { heading: "인생 총운 및 원국 심층 분석", text: reading?.overviewDeep || "" },
+            { heading: "재물·투자운", text: reading?.wealthDeep || "" },
+            { heading: "연애·인연운", text: reading?.loveDeep || "" },
+            { heading: "커리어·이직운", text: reading?.careerDeep || "" },
+            { heading: "핵심 해답 및 월별·개운 가이드", text: reading?.answerDeep || "" },
+          ].filter((s) => s.text),
+        };
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = "/api/report/download";
+        form.style.display = "none";
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "payload";
+        input.value = JSON.stringify(payload);
+        form.appendChild(input);
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+        alert("📄 소장용 리포트 파일이 저장됩니다!\n저장된 파일을 열어보시거나, 상단 '인쇄' 버튼으로 PDF 보관하실 수 있습니다.");
+      });
+    })();
     function goHome() { hideAllSections(); el("inputSection").classList.remove("hidden"); window.scrollTo({ top: 0, behavior: "smooth" }); }
     el("liteResetBtn").addEventListener("click", goHome); el("resetBtn").addEventListener("click", goHome); el("historyBackBtn").addEventListener("click", goHome);
 
