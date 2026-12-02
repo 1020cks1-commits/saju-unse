@@ -723,6 +723,60 @@ app.post("/api/reviews", async (req, res) => {
 });
 
 app.listen(PORT, "0.0.0.0", () => console.log(`✨ 별빛운세정원 서버 실행: http://0.0.0.0:${PORT}`));
+const PRICE_MAP = { 1: 990, 5: 4690, 10: 8900 };
+
+app.post("/api/payment/complete", async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: "카카오 로그인 후 이용해 주세요." });
+    if (!supabase) return res.status(500).json({ error: "DB 미연결" });
+
+    const { paymentId, amount } = req.body || {};
+    const addCredits = Number(amount);
+    const expectedPrice = PRICE_MAP[addCredits];
+    if (!paymentId || !expectedPrice) return res.status(400).json({ error: "잘못된 결제 요청입니다." });
+
+    const secret = process.env.PORTONE_API_SECRET;
+    if (!secret) return res.status(500).json({ error: "PORTONE_API_SECRET 환경변수가 설정되지 않았습니다." });
+
+    const pRes = await fetch(`https://api.portone.io/payments/${encodeURIComponent(String(paymentId))}`, {
+      headers: { Authorization: `PortOne ${secret}` },
+    });
+    const payment = await pRes.json();
+    if (!pRes.ok || payment.status !== "PAID") {
+      return res.status(400).json({ error: "결제가 완료되지 않았습니다." });
+    }
+    if (Number(payment.amount?.total) !== expectedPrice) {
+      return res.status(400).json({ error: "결제 금액이 일치하지 않습니다." });
+    }
+
+    const isTest = payment.channel?.type === "TEST";
+    if (isTest && String(user.kakao_id) !== "9999990001") {
+      return res.status(403).json({ error: "현재 심사용 테스트 결제 모드입니다. 정식 오픈 후 실결제로 이용해 주세요." });
+    }
+
+    const { data: dup } = await supabase.from("payments").select("id").eq("order_id", String(paymentId)).maybeSingle();
+    if (dup) return res.json({ ok: true, alreadyProcessed: true, credits: user.credits });
+
+    const methodName = payment.method?.provider || payment.method?.type || "간편결제/카드";
+    await supabase.from("payments").insert({
+      user_id: user.id,
+      order_id: String(paymentId),
+      amount: expectedPrice,
+      credits_added: addCredits,
+      product_name: `${addCredits}이용권`,
+      method: methodName,
+      status: isTest ? "test" : "paid",
+    });
+
+    const nextCredits = Number(user.credits || 0) + addCredits;
+    await supabase.from("users").update({ credits: nextCredits }).eq("id", user.id);
+    res.json({ ok: true, credits: nextCredits, isTest });
+  } catch (e) {
+    console.error("payment verify error:", e);
+    res.status(500).json({ error: "결제 검증 중 오류가 발생했습니다." });
+  }
+});
 app.post("/api/charge/test", async (req, res) => {
   const user = await getAuthUser(req);
   if (!user) return res.status(401).json({ error: "카카오 로그인 후 이용해 주세요." });
