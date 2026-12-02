@@ -137,7 +137,26 @@ app.get("/auth/kakao/callback", async (req, res) => {
 
 app.get("/api/me", async (req, res) => res.json({ user: await getAuthUser(req) }));
 app.post("/auth/logout", (req, res) => { res.clearCookie("byeolbit_token"); res.json({ ok: true }); });
-
+app.post("/auth/test-login", async (req, res) => {
+  try {
+    const { id, pw } = req.body || {};
+    const validId = process.env.REVIEW_ID || "pgtest01";
+    const validPw = process.env.REVIEW_PW || "StarGarden990!";
+    if (String(id || "").trim() !== validId || String(pw || "") !== validPw) {
+      return res.status(401).json({ error: "테스트 아이디 또는 비밀번호가 일치하지 않습니다." });
+    }
+    if (!supabase) return res.status(500).json({ error: "DB 미연결" });
+    const kakaoId = "9999990001";
+    let { data: u } = await supabase.from("users").select("id, kakao_id, nickname, credits").eq("kakao_id", kakaoId).maybeSingle();
+    if (!u) {
+      const { data: created, error } = await supabase.from("users").insert({ kakao_id: kakaoId, nickname: "PG심사테스터", credits: 0 }).select("id, kakao_id, nickname, credits").single();
+      if (error) return res.status(500).json({ error: "테스트 계정 생성 실패" });
+      u = created;
+    }
+    setAuthCookie(req, res, u);
+    res.json({ ok: true, user: u });
+  } catch { res.status(500).json({ error: "로그인 오류" }); }
+});
 let fallbackVisits = Number(process.env.START_VISITS || 78000);
 app.post("/api/visit", async (req, res) => {
   try {
