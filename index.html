@@ -757,11 +757,47 @@
         .forEach((id) => el(id).classList.add("hidden"));
     }
 
-    async function openHistory() {
+   async function openHistory() {
       hideAllSections(); el("historySection").classList.remove("hidden");
+      if (!state.user) {
+        el("historyList").innerHTML = `<p style="color:var(--text-muted);">카카오 로그인 후 이용 가능합니다.</p>`;
+        return;
+      }
+      if (!state.user.vault_unlocked) {
+        el("historyList").innerHTML = `
+          <div style="padding:24px 18px;text-align:center;border-radius:16px;background:rgba(15,23,42,0.6);border:1px solid rgba(253,230,138,0.28);">
+            <div style="font-size:2rem;margin-bottom:8px;">🔒</div>
+            <h4 style="margin:0 0 8px;color:#fef3c7;font-size:1.05rem;">평생 사주 보관함 개방</h4>
+            <p style="font-size:0.86rem;color:var(--text-muted);line-height:1.6;margin:0 0 16px;">
+              지금까지 본 모든 사주·궁합 리포트를 언제든 다시 꺼내볼 수 있는 평생 보관함입니다.<br/>
+              <strong style="color:#fde68a;">최초 1회 이용권 2매</strong>로 영구 개방됩니다! (현재 보유: ${state.user.credits || 0}회)
+            </p>
+            <button type="button" id="unlockVaultBtn" class="adm-btn" style="padding:10px 20px;background:rgba(253,230,138,0.2);border-color:rgba(253,230,138,0.5);color:#fef3c7;font-weight:700;font-size:0.92rem;">
+              🔓 이용권 2매로 평생 보관함 열기
+            </button>
+          </div>`;
+        el("unlockVaultBtn").addEventListener("click", async () => {
+          if (Number(state.user?.credits || 0) < 2) {
+            if (confirm("😢 보관함 영구 개방에는 이용권 2매가 필요합니다.\n충전 창으로 이동하시겠습니까?")) openCharge();
+            return;
+          }
+          if (!confirm(`이용권 2매를 사용하여 평생 보관함을 영구 개방하시겠습니까?\n(한 번 열면 추가 비용 없이 평생 이용 가능합니다)`)) return;
+          try {
+            const uData = await safeJson(await fetch("/api/history/unlock", { method: "POST" }));
+            if (uData.error) { alert(uData.error); return; }
+            state.user.credits = uData.credits;
+            state.user.vault_unlocked = true;
+            renderAuthArea();
+            alert("🎉 평생 사주 보관함이 영구 개방되었습니다!");
+            openHistory();
+          } catch { alert("보관함 개방 중 오류가 발생했습니다."); }
+        });
+        return;
+      }
       el("historyList").innerHTML = `<p style="color:var(--text-muted);">불러오는 중...</p>`;
       try {
         const data = await (await fetch("/api/history")).json();
+        if (data.locked) { state.user.vault_unlocked = false; return openHistory(); }
         if (!data.items?.length) { el("historyList").innerHTML = `<p style="color:var(--text-muted);">아직 저장된 풀이가 없습니다.</p>`; return; }
         el("historyList").innerHTML = data.items.map((item, idx) => `
           <div class="history-item">
@@ -1004,8 +1040,47 @@
       b.classList.add("active"); showActiveTabContent();
     }));
 
+  function updateFollowupQuotaBadge() {
+      const chatBox = el("followupInput")?.closest(".bento-chat");
+      if (!chatBox) return;
+      let badge = el("followupQuotaBadge");
+      if (!badge) {
+        const titleRow = chatBox.querySelector(".card-title-row");
+        if (titleRow) {
+          titleRow.insertAdjacentHTML("afterend", `<div id="followupQuotaBadge" style="font-size:0.8rem;color:#fde68a;margin:-4px 0 10px;opacity:0.9;"></div>`);
+          badge = el("followupQuotaBadge");
+        }
+      }
+      if (!badge) return;
+      const left = Number(state.user?.followup_credits || 0);
+      badge.textContent = left > 0
+        ? `✨ 남은 추가 질문: ${left}회`
+        : `🔒 무료 질문 소진 · 추가 질문 시 이용권 1매당 2회 충전`;
+    }
+    if (el("resultSection")) {
+      new MutationObserver(() => {
+        if (!el("resultSection").classList.contains("hidden")) updateFollowupQuotaBadge();
+      }).observe(el("resultSection"), { attributes: true, attributeFilter: ["class"] });
+    }
+
     el("followupSendBtn").addEventListener("click", async () => {
       const q = el("followupInput").value.trim(); if (!q || !state.lastResult) return;
+      if (!state.user) { alert("카카오 로그인 후 이용 가능합니다."); return; }
+      if (Number(state.user.followup_credits || 0) <= 0) {
+        if (Number(state.user.credits || 0) < 1) {
+          if (confirm("🔒 무료 추가 질문 1회를 모두 사용하셨습니다.\n추가 질문 2회를 충전하려면 이용권 1매가 필요합니다.\n충전 창으로 이동하시겠습니까?")) openCharge();
+          return;
+        }
+        if (!confirm(`✨ 무료 추가 질문 1회를 모두 사용하셨습니다.\n이용권 1매를 사용하여 추가 질문 2회를 충전하시겠습니까?\n(현재 보유 이용권: ${state.user.credits}회)`)) return;
+        try {
+          const uRes = await safeJson(await fetch("/api/saju/followup/unlock", { method: "POST" }));
+          if (uRes.error) { alert(uRes.error); return; }
+          state.user.credits = uRes.credits;
+          state.user.followup_credits = uRes.followup_credits;
+          renderAuthArea();
+          updateFollowupQuotaBadge();
+        } catch { alert("충전 처리 중 오류가 발생했습니다."); return; }
+      }
       el("followupInput").value = ""; el("chatLog").innerHTML += `<div class="chat-bubble-q">${escapeHtml(q)}</div>`;
       const replyId = "rep_" + Date.now();
       el("chatLog").innerHTML += `<div id="${replyId}" class="chat-bubble-a" style="opacity:.7;">별빛 선생님이 살피는 중...</div>`;
@@ -1014,6 +1089,10 @@
       try {
         const res = await safeJson(await fetch("/api/saju/followup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contextSummary: summary, question: q }) }));
         el(replyId).style.opacity = "1"; el(replyId).textContent = res.answer || res.error;
+        if (typeof res.followup_credits === "number" && state.user) {
+          state.user.followup_credits = res.followup_credits;
+          updateFollowupQuotaBadge();
+        }
       } catch { el(replyId).textContent = "응답 중 오류가 발생했습니다."; }
     });
 
@@ -1044,7 +1123,37 @@
       const link = document.createElement("a"); link.download = `별빛운세정원_${meta.name}_사주카드.png`; link.href = canvas.toDataURL("image/png"); link.click();
     });
 
-    el("pdfBtn").addEventListener("click", () => window.print());
+  el("pdfBtn").addEventListener("click", () => {
+      const isInApp = /KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line/i.test(navigator.userAgent);
+      if (!isInApp) { window.print(); return; }
+      if (!state.lastResult) return;
+      const { meta, reading } = state.lastResult;
+      const payload = {
+        name: meta?.name || "귀하",
+        title: `${meta?.name || "귀하"}님의 ${reading?.personaTitle || "사주 리포트"}`,
+        sections: [
+          { heading: "총평 요약", text: reading?.executiveSummary || "" },
+          { heading: "인생 총운 및 원국 심층 분석", text: reading?.overviewDeep || "" },
+          { heading: "재물·투자운", text: reading?.wealthDeep || "" },
+          { heading: "연애·인연운", text: reading?.loveDeep || "" },
+          { heading: "커리어·이직운", text: reading?.careerDeep || "" },
+          { heading: "핵심 해답 및 월별·개운 가이드", text: reading?.answerDeep || "" },
+        ].filter((s) => s.text),
+      };
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = "/api/report/download";
+      form.style.display = "none";
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "payload";
+      input.value = JSON.stringify(payload);
+      form.appendChild(input);
+      document.body.appendChild(form);
+      form.submit();
+      form.remove();
+      alert("📄 카카오톡/인스타 내에서는 인쇄창이 차단되어 소장용 리포트 파일로 저장됩니다!\n(PDF로 인쇄 저장하려면 우측 메뉴 ⋮ → '다른 브라우저로 열기'를 눌러주세요.)");
+    });
     function goHome() { hideAllSections(); el("inputSection").classList.remove("hidden"); window.scrollTo({ top: 0, behavior: "smooth" }); }
     el("liteResetBtn").addEventListener("click", goHome); el("resetBtn").addEventListener("click", goHome); el("historyBackBtn").addEventListener("click", goHome);
 
