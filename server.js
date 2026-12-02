@@ -45,7 +45,7 @@ async function getAuthUser(req) {
     const token = req.cookies?.byeolbit_token;
     if (!token || !supabase) return null;
     const decoded = jwt.verify(token, JWT_SECRET);
-    const { data, error } = await supabase.from("users").select("id, kakao_id, nickname, credits").eq("id", decoded.userId).single();
+   const { data, error } = await supabase.from("users").select("id, kakao_id, nickname, credits, vault_unlocked, followup_credits").eq("id", decoded.userId).single();
     return error || !data ? null : data;
   } catch { return null; }
 }
@@ -136,9 +136,22 @@ app.post("/api/visit", async (req, res) => {
 app.get("/api/history", async (req, res) => {
   const user = await getAuthUser(req);
   if (!user) return res.status(401).json({ error: "로그인이 필요합니다." });
+  if (!user.vault_unlocked) return res.status(403).json({ locked: true, error: "보관함은 이용권 2매로 영구 개방 후 이용하실 수 있습니다." });
   const { data, error } = await supabase.from("saju_history").select("id, mode, subject_name, birth_summary, result_json, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(20);
   if (error) return res.status(500).json({ error: "보관함 조회 실패" });
   res.json({ items: data || [] });
+});
+
+app.post("/api/history/unlock", async (req, res) => {
+  const user = await getAuthUser(req);
+  if (!user) return res.status(401).json({ error: "로그인이 필요합니다." });
+  if (!supabase) return res.status(500).json({ error: "DB 미연결" });
+  if (user.vault_unlocked) return res.json({ ok: true, vault_unlocked: true, credits: user.credits });
+  if (Number(user.credits || 0) < 2) return res.status(402).json({ error: "보관함 영구 개방에는 이용권 2매가 필요합니다." });
+  const nextCredits = Number(user.credits) - 2;
+  const { error } = await supabase.from("users").update({ credits: nextCredits, vault_unlocked: true }).eq("id", user.id);
+  if (error) return res.status(500).json({ error: "보관함 개방 처리 실패" });
+  res.json({ ok: true, vault_unlocked: true, credits: nextCredits });
 });
 
 app.delete("/api/history/:id", async (req, res) => {
@@ -418,6 +431,11 @@ ${builtB ? `\n[관계: ${body.relationType || "연인·결혼"}]\n${formatPerson
 
 app.post("/api/saju/followup", async (req, res) => {
   try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: "카카오 로그인 후 이용 가능합니다." });
+    if (Number(user.followup_credits || 0) <= 0) {
+      return res.status(402).json({ needUnlock: true, error: "무료 추가 질문 1회를 모두 사용하셨습니다. 이용권 1매로 2회를 추가할 수 있습니다." });
+    }
     const { contextSummary, question } = req.body;
     if (!question?.trim()) return res.status(400).json({ error: "질문을 입력해주세요." });
     const aiRes = await callGeminiFast({
@@ -425,16 +443,58 @@ app.post("/api/saju/followup", async (req, res) => {
       systemInstruction: "당신은 사주 상담가 '별빛운세정원'입니다. 아래 사주 정보를 바탕으로 추가 질문에 4~6문장으로 명쾌하게 답해주세요.",
       prompt: `[사주 요약]\n${contextSummary}\n\n[질문]\n${question}`, schema: null, maxTokens: 1024,
     });
-    res.json({ answer: String(aiRes.text || "").replace(/\*\*/g, "") });
+    const nextFollowup = Math.max(0, Number(user.followup_credits || 0) - 1);
+    if (supabase) await supabase.from("users").update({ followup_credits: nextFollowup }).eq("id", user.id);
+    res.json({ answer: String(aiRes.text || "").replace(/\*\*/g, ""), followup_credits: nextFollowup });
   } catch { res.status(500).json({ error: "잠시 후 다시 눌러주세요." }); }
 });
 
-app.get("/api/saju/status/:jobId", (req, res) => {
+app.post("/api/saju/followup/unlock", async (req, res) => {
+  const user = await getAuthUser(req);
+  if (!user) return res.status(401).json({ error: "카카오 로그인 후 이용 가능합니다." });
+  if (!supabase) return res.status(500).json({ error: "DB 미연결" });
+  if (Number(user.credits || 0) < 1) return res.status(402).json({ error: "보유한 이용권이 부족합니다." });
+  const nextCredits = Number(user.credits) - 1;
+  const nextFollowup = Number(user.followup_credits || 0) + 2;
+  const { error } = await supabase.from("users").update({ credits: nextCredits, followup_credits: nextFollowup }).eq("id", user.id);
+  if (error) return res.status(500).json({ error: "추가 질문 충전에 실패했습니다." });
+  res.json({ ok: true, credits: nextCredits, followup_credits: nextFollowup });
+});
+
+app.get("/api/saju/status/:jobId", async (req, res) => {
   const job = sajuJobs.get(req.params.jobId);
   if (!job) return res.status(404).json({ status: "error", error: "작업 시간이 초과되었습니다." });
-  if (job.status === "done") { sajuJobs.delete(req.params.jobId); return res.json({ status: "done", data: job.result }); }
+  if (job.status === "done") {
+    sajuJobs.delete(req.params.jobId);
+    if (job.result?.mode !== "lite" && supabase) {
+      const authUser = await getAuthUser(req);
+      if (authUser) {
+        await supabase.from("users").update({ followup_credits: Number(authUser.followup_credits || 0) + 1 }).eq("id", authUser.id);
+      }
+    }
+    return res.json({ status: "done", data: job.result });
+  }
   if (job.status === "error") { sajuJobs.delete(req.params.jobId); return res.json({ status: "error", error: job.error }); }
   res.json({ status: "processing" });
+});
+
+function escHtmlServer(s) {
+  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+app.post("/api/report/download", express.urlencoded({ extended: true, limit: "2mb" }), (req, res) => {
+  try {
+    const data = JSON.parse(req.body?.payload || "{}");
+    const name = String(data.name || "귀하").replace(/[\\/:*?"<>|]/g, "");
+    const title = escHtmlServer(data.title || "정통 사주 리포트");
+    const sections = Array.isArray(data.sections) ? data.sections : [];
+    const bodyHtml = sections.map((sec) => `<h3>${escHtmlServer(sec.heading)}</h3><p>${escHtmlServer(sec.text)}</p>`).join("");
+    const fileName = encodeURIComponent(`별빛운세정원_${name}_사주리포트.html`);
+    const doc = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;max-width:780px;margin:24px auto;padding:20px;line-height:1.8;color:#111;background:#fff;}h1{font-size:20px;border-bottom:2px solid #b45309;padding-bottom:10px;}h3{margin-top:24px;color:#92400e;border-bottom:1px solid #e5e7eb;padding-bottom:4px;}p{white-space:pre-line;font-size:14.5px;}.print-btn{padding:10px 16px;background:#1e293b;color:#fde68a;border:none;border-radius:8px;cursor:pointer;margin-bottom:16px;font-weight:700;}@media print{.print-btn{display:none;}}</style></head><body><button class="print-btn" onclick="window.print()">🖨️ PDF로 저장 / 인쇄하기</button><h1>✨ 별빛운세정원 — ${title}</h1>${bodyHtml}</body></html>`;
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${fileName}`);
+    res.send(doc);
+  } catch { res.status(400).send("리포트 생성 오류"); }
 });
 function checkAdmin(req, res) {
   const pin = req.headers["x-admin-pin"] || req.query.pin || req.body?.adminPin;
