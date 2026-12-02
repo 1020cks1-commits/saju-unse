@@ -1163,7 +1163,7 @@
           } catch { alert("이용권 처리 중 오류가 발생했습니다."); return; }
         }
 
-        const isInApp = /KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line/i.test(navigator.userAgent);
+     const isInApp = /KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line/i.test(navigator.userAgent);
         if (!isInApp) { window.print(); return; }
         const { meta, reading } = state.lastResult;
         const payload = {
