@@ -1177,19 +1177,20 @@
             { heading: "핵심 해답 및 월별·개운 가이드", text: reading?.answerDeep || "" },
           ].filter((s) => s.text),
         };
-        const form = document.createElement("form");
-        form.method = "POST";
-        form.action = "/api/report/download";
-        form.style.display = "none";
-        const input = document.createElement("input");
-        input.type = "hidden";
-        input.name = "payload";
-        input.value = JSON.stringify(payload);
-        form.appendChild(input);
-        document.body.appendChild(form);
-        form.submit();
-        form.remove();
-        alert("📄 소장용 리포트 파일이 저장됩니다!\n저장된 파일을 열어보시거나, 상단 '인쇄' 버튼으로 PDF 보관하실 수 있습니다.");
+       try {
+          btn.innerHTML = "⏳ 소장용 리포트 생성 중...";
+          const dRes = await safeJson(await fetch("/api/report/prepare", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }));
+          if (!dRes.downloadUrl) throw new Error(dRes.error || "다운로드 준비 실패");
+          window.location.href = dRes.downloadUrl;
+          btn.innerHTML = "✅ 파일 저장 요청 완료! (다운로드 폴더 확인)";
+        } catch (err) {
+          btn.innerHTML = "✅ PDF 소장 해금 완료 (다시 저장하기)";
+          alert(err.message || "파일 저장 중 오류가 발생했습니다.");
+        }
       });
     })();
     function goHome() { hideAllSections(); el("inputSection").classList.remove("hidden"); window.scrollTo({ top: 0, behavior: "smooth" }); }
