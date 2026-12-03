@@ -40,6 +40,17 @@ const supabase =
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 app.get("/images/loading.mp4", (req, res) => res.sendFile(path.join(__dirname, "loading.mp4")));
 app.get("/images/intro.mp4", (req, res) => res.sendFile(path.join(__dirname, "intro.mp4")));
+app.get("/robots.txt", (req, res) => {
+  res.type("text/plain").send("User-agent: *\nAllow: /\nSitemap: https://www.sajuunse.kr/sitemap.xml\n");
+});
+
+app.get("/sitemap.xml", (req, res) => {
+  res.type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://www.sajuunse.kr/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://www.sajuunse.kr/terms</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+</urlset>`);
+});
 app.get("/terms", (req, res) => {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.send(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>서비스 이용약관 | 별빛운세정원</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;max-width:780px;margin:30px auto;padding:20px;line-height:1.8;color:#1e293b;background:#f8fafc;}h1{font-size:22px;border-bottom:2px solid #0f172a;padding-bottom:10px;}h3{margin-top:22px;font-size:15px;color:#0f172a;}p{margin:6px 0;font-size:14px;white-space:pre-line;}footer{margin-top:36px;padding-top:16px;border-top:1px solid #cbd5e1;font-size:12.5px;color:#475569;}</style></head><body>
