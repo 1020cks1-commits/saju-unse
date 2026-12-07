@@ -70,6 +70,22 @@ app.get("/terms", (req, res) => {
 <footer>상호명: 꽃길과비단길 | 대표자: 최우현 | 사업자등록번호: 216-05-72098<br/>사업장 소재지: 서울특별시 중랑구 망우로74길 58, 2동 지층205호(망우동, 현대빌라)<br/>고객센터: 010-4964-1660 (1020cks@naver.com) | <a href="/">← 별빛운세정원 홈으로 돌아가기</a></footer>
 </body></html>`);
 });
+app.get("/privacy", (req, res) => {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.send(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>개인정보처리방침 | 별빛운세정원</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;max-width:780px;margin:30px auto;padding:20px;line-height:1.8;color:#1e293b;background:#f8fafc;}h1{font-size:22px;border-bottom:2px solid #0f172a;padding-bottom:10px;}h3{margin-top:22px;font-size:15px;color:#0f172a;}p{margin:6px 0;font-size:14px;white-space:pre-line;}footer{margin-top:36px;padding-top:16px;border-top:1px solid #cbd5e1;font-size:12.5px;color:#475569;}</style></head><body>
+<h1>🔒 별빛운세정원 개인정보처리방침</h1>
+<h3>제1조 (개인정보의 처리 목적)</h3><p>꽃길과비단길('별빛운세정원')은 회원 식별, 사주·궁합 맞춤 결과 생성, 내 사주 보관함 저장, 유료 이용권 정산 및 고객 문의 대응을 목적으로 개인정보를 처리합니다.</p>
+<h3>제2조 (수집하는 개인정보 항목)</h3><p>1. 필수 항목: 카카오 계정 고유 식별자(ID), 닉네임\n2. 서비스 이용 입력 항목: 이름(또는 별칭), 성별, 생년월일시, 양력/음력/윤달 여부, 질문 내용\n3. 결제 및 접속 기록: 유료 결제 내역, 서비스 이용 기록, 접속 로그</p>
+<h3>제3조 (개인정보의 보유 및 이용기간)</h3><p>1. 회원 탈퇴 요청 시 지체 없이 파기합니다.\n2. 단, 관계 법령(전자상거래 등에서의 소비자보호에 관한 법률)에 따라 계약 또는 청약철회 등에 관한 기록은 5년, 대금결제 및 재화 등의 공급에 관한 기록은 5년, 소비자의 불만 또는 분쟁처리에 관한 기록은 3년간 보관합니다.</p>
+<h3>제4조 (개인정보의 제3자 제공)</h3><p>회사는 이용자의 동의 없이 개인정보를 외부에 판매하거나 제3자에게 제공하지 않습니다. (단, 법령에 의한 수사기관의 적법한 요청이 있는 경우는 예외로 합니다.)</p>
+<h3>제5조 (개인정보 처리 위탁)</h3><p>회사는 원활한 서비스 제공을 위해 클라우드 서버(Cloudtype), 데이터베이스(Supabase), AI 연산(Google Gemini API) 및 전자결제 대행사(PG)에 인프라 처리를 위탁할 수 있습니다.</p>
+<h3>제6조 (정보주체의 권리 및 행사 방법)</h3><p>이용자는 언제든지 [보관함] 내 삭제 버튼을 통해 본인의 사주 기록을 직접 삭제할 수 있으며, 회원 탈퇴 및 전체 삭제를 고객센터(010-4964-1660 / 1020cks@naver.com)로 요청할 수 있습니다.</p>
+<h3>제7조 (쿠키의 설치·운영 및 거부)</h3><p>회사는 로그인 상태 유지를 위해 보안 쿠키(HttpOnly Cookie)를 사용하며, 이용자는 브라우저 설정을 통해 쿠키 저장을 거부할 수 있습니다.</p>
+<h3>제8조 (개인정보의 안전성 확보조치)</h3><p>회사는 모든 통신 구간을 HTTPS(SSL)로 암호화하며, 인증 토큰 암호화 및 관리자 접근 통제를 적용하여 개인정보를 안전하게 보호합니다.</p>
+<h3>제9조 (개인정보 보호책임자 및 문의처)</h3><p>• 상호명: 꽃길과비단길 / 책임자: 최우현\n• 이메일: 1020cks@naver.com / 연락처: 010-4964-1660</p>
+<footer>상호명: 꽃길과비단길 | 대표자: 최우현 | 사업자등록번호: 216-05-72098<br/>사업장 소재지: 서울특별시 중랑구 망우로74길 58, 2동 지층205호(망우동, 현대빌라)<br/>고객센터: 010-4964-1660 (1020cks@naver.com) | <a href="/">← 별빛운세정원 홈으로 돌아가기</a></footer>
+</body></html>`);
+});
 async function getAuthUser(req) {
   try {
     const token = req.cookies?.byeolbit_token;
