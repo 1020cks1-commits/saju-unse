@@ -450,7 +450,7 @@
 
          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px;">
           <p class="product-section-title" style="margin:0;">🔮 프리미엄 1만자+ 정밀 풀이 (각 990원 · 1이용권)</p>
-          <button type="button" id="mainChargeBtn" class="charge-top-btn">💎 이용권 충전하기</button>
+          <button type="button" id="mainChargeBtn" class="charge-top-btn">💎 이용권 구매하기</button>
         </div>
           <div class="product-grid">
             <button type="button" class="prod-card" data-prod="saju">
@@ -479,7 +479,7 @@
       <section id="chargeSection" class="lite-wrapper hidden">
         <div class="result-toolbar">
           <button type="button" id="chargeBackBtn" class="ghost-glass-btn">← 돌아가기</button>
-          <span class="tier-badge">💎 이용권 충전</span>
+          <span class="tier-badge">💎 이용권 구매</span>
         </div>
         <article class="glass-card lite-card">
           <div class="card-title-row">
@@ -764,7 +764,7 @@
       }  
     el("authArea").innerHTML = `
       <span class="user-chip">👤 ${escapeHtml(state.user.nickname)}님 · <span class="credit-tag">이용권 ${state.user.credits}회</span></span>
-      <button type="button" id="topChargeBtn" class="charge-top-btn">💎 충전</button>
+      <button type="button" id="topChargeBtn" class="charge-top-btn">💎 이용권 구매</button>
       <button type="button" id="openHistoryBtn" class="mini-nav-btn">📜 보관함</button>
       <button type="button" id="logoutBtn" class="mini-nav-btn">로그아웃</button>`;
     el("topChargeBtn").addEventListener("click", openCharge);
