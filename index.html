@@ -564,7 +564,40 @@
         </article>
         <article class="glass-card lite-card"><div class="card-title-row"><h3>🍀 오늘의 행운 포인트</h3></div><div id="liteLuckyBox" class="lucky-grid"></div></article>
       </section>
+<article class="glass-card lite-card"><div class="card-title-row"><h3>🍀 오늘의 행운 포인트</h3></div><div id="liteLuckyBox" class="lucky-grid"></div></article>
 
+        <article class="glass-card lite-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0;color:#fde68a;font-size:1.05rem;">🔮 프리미엄 1만자+ 정밀 풀이 (각 990원 · 1이용권)</h3>
+              <p style="font-size:0.82rem;color:var(--text-secondary);margin-top:4px;">방금 확인한 사주 원국으로 1만자 이상 더 깊게 풀어보세요</p>
+            </div>
+            <button type="button" id="liteChargeBtn" class="charge-top-btn">💎 이용권 구매하기</button>
+          </div>
+          <div class="product-grid">
+            <button type="button" class="prod-card" data-prod="saju">
+              <div class="prod-top"><span class="prod-name">📜 정통 종합사주</span><span class="price-pill">990원</span></div>
+              <p class="prod-desc">타고난 팔자·용신·합충과 평생 인생 총론</p>
+              <span class="prod-tags">#원국·용신 #재물·투자 #연애 #커리어·이직 (1만자+)</span>
+            </button>
+            <button type="button" class="prod-card" data-prod="daewoon">
+              <div class="prod-top"><span class="prod-name">🌊 10년 대운 풀이</span><span class="price-pill">990원</span></div>
+              <p class="prod-desc">10년 주기 운의 흐름과 인생 황금기·전환점</p>
+              <span class="prod-tags">#대운전환 #재물·투자 #연애 #커리어·이직 (1만자+)</span>
+            </button>
+            <button type="button" class="prod-card" data-prod="compat">
+              <div class="prod-top"><span class="prod-name">💑 2인 정밀 궁합</span><span class="price-pill">990원</span></div>
+              <p class="prod-desc">두 사람의 오행 시너지·속궁합·갈등 해법</p>
+              <span class="prod-tags">#오행궁합 #재물합 #연애·결혼 #동업·일 (1만자+)</span>
+            </button>
+            <button type="button" class="prod-card" data-prod="newyear">
+              <div class="prod-top"><span class="prod-name">🔥 2027 신년운세</span><span class="price-pill">990원</span></div>
+              <p class="prod-desc">2027 정미년 상·하반기 & 1~12월 월별 카드</p>
+              <span class="prod-tags">#12개월카드 #재물·투자 #연애 #커리어·이직 (1만자+)</span>
+            </button>
+          </div>
+        </article>
+      </section>
       <section id="resultSection" class="result-bento hidden">
         <div class="result-toolbar">
           <button type="button" id="resetBtn" class="ghost-glass-btn">← 처음으로</button>
@@ -941,12 +974,18 @@
     }
 
     el("liteBtn").addEventListener("click", () => runProduct("lite"));
-    document.querySelectorAll(".prod-card").forEach((card) => card.addEventListener("click", () => {
+   document.querySelectorAll(".prod-card").forEach((card) => card.addEventListener("click", () => {
       const prod = card.dataset.prod;
       if (prod === "compat" && !el("togglePartnerCheck").checked) {
-        el("togglePartnerCheck").checked = true; el("partnerBox").classList.remove("hidden");
+        if (el("inputSection").classList.contains("hidden")) {
+          hideAllSections();
+          el("inputSection").classList.remove("hidden");
+        }
+        el("togglePartnerCheck").checked = true;
+        el("partnerBox").classList.remove("hidden");
         el("partnerBox").scrollIntoView({ behavior: "smooth", block: "center" });
-        alert("💑 상대방 생년월일시를 입력하신 뒤 [2인 정밀 궁합] 카드를 한 번 더 눌러주세요!"); return;
+        alert("💑 상대방 생년월일시를 입력하신 뒤 [2인 정밀 궁합] 카드를 한 번 더 눌러주세요!");
+        return;
       }
       runProduct(prod);
     }));
@@ -1235,7 +1274,9 @@
       el("chargeSection").classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
+   
     el("mainChargeBtn").addEventListener("click", openCharge);
+    el("liteChargeBtn")?.addEventListener("click", openCharge);
     el("chargeBackBtn").addEventListener("click", goHome);
 const PORTONE_STORE_ID = "store-b777c761-c4b8-490b-ac53-80efd21f491a";
     const PORTONE_CHANNELS = {
